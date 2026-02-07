@@ -1,0 +1,49 @@
+if (not teamCheckEnabled) or isOnDifferentTeam(player) then
+                createESP(player)
+            end
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        wait(1)
+        refreshObjects()
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    local t = espObjects[player]
+    if t then
+        if t.tracer and t.tracer.Remove then t.tracer:Remove() end
+        if t.box and t.box.Remove then t.box:Remove() end
+        espObjects[player] = nil
+    end
+end)
+
+local aimLockEnabled = false
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if not processed and input.KeyCode == TOGGLE_KEY then
+        aimLockEnabled = not aimLockEnabled
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if aimLockEnabled then
+        local targetPlayer = getClosestPlayerInFOV()
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("Head") then
+            local head = targetPlayer.Character.Head
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+        end
+    end
+
+    if DrawingCircle then
+        DrawingCircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    end
+
+    updateESP()
+end)
+
+-- Tạo Tracer + Box cho các người chơi hiện tại khi chạy script
+refreshObjects()
