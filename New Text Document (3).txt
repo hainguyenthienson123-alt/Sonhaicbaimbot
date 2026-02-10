@@ -9,65 +9,198 @@ local RunService = game:GetService("RunService")
 
 local FOV_RADIUS = 200
 local FOV_CIRCLE_COLOR = Color3.fromRGB(0,255,0)
-local TOGGLE_KEY = Enum.KeyCode.E
 
---// TeamCheck variable & GUI
-local teamCheckEnabled = true
+-- Giá trị mượt của aimlock (dùng để điều chỉnh tốc độ lock vào target)
+local aimlockSmoothness = 0.2 -- Mặc định (nên nằm giữa 0.05 tới 1)
+local aimlockSmoothnessMin = 0.05
+local aimlockSmoothnessMax = 1
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "Tracer_Box_TeamCheck_GUI"
-screenGui.Parent = CoreGui
-
-local frame = Instance.new("Frame")
-frame.AnchorPoint = Vector2.new(0, 0)
-frame.Position = UDim2.new(0, 40, 0, 60)
-frame.Size = UDim2.new(0, 180, 0, 42)
-frame.BackgroundColor3 = Color3.fromRGB(30, 34, 41)
-frame.BackgroundTransparency = 0.18
-frame.Parent = screenGui
-local corner = Instance.new("UICorner", frame)
-corner.CornerRadius = UDim.new(0, 10)
-
-local label = Instance.new("TextLabel")
-label.Text = "TeamCheck:"
-label.Font = Enum.Font.GothamSemibold
-label.TextSize = 16
-label.TextColor3 = Color3.fromRGB(190,228,255)
-label.BackgroundTransparency = 1
-label.Size = UDim2.new(0, 110, 1, 0)
-label.Position = UDim2.new(0, 8, 0, 0)
-label.TextXAlignment = Enum.TextXAlignment.Left
-label.Parent = frame
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Size = UDim2.new(0, 54, 1, 0)
-toggleBtn.Position = UDim2.new(1, -60, 0, 0)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(80, 175, 80)
-toggleBtn.AutoButtonColor = true
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.TextSize = 16
-toggleBtn.TextColor3 = Color3.fromRGB(255,255,255)
-toggleBtn.Text = "BẬT"
-toggleBtn.Parent = frame
-local toggleCorner = Instance.new("UICorner", toggleBtn)
-toggleCorner.CornerRadius = UDim.new(0, 7)
-
-local function updateToggleBtnGUI()
-    if teamCheckEnabled then
-        toggleBtn.BackgroundColor3 = Color3.fromRGB(80, 175, 80)
-        toggleBtn.Text = "BẬT"
-    else
-        toggleBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-        toggleBtn.Text = "TẮT"
-    end
+--// Tạo Notification khi chạy vào
+if pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Notification";
+        Text = "Script made by Hain";
+        Duration = 6;
+    })
+end) == false then
+    print("Script made by Hain") -- fallback nếu bị chặn
 end
 
-toggleBtn.MouseButton1Click:Connect(function()
-    teamCheckEnabled = not teamCheckEnabled
-    updateToggleBtnGUI()
+-- Một Key để hiện/tắt menu, cũng có thể click nút bên trong menu
+local MENU_KEY = Enum.KeyCode.Insert -- Phím hiện/ẩn menu, có thể chỉnh tùy ý
+
+-- MENU GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "Menu_ESP_Aimlock_GUI_Hain"
+screenGui.Parent = CoreGui
+
+-- Menu Frame
+local menuFrame = Instance.new("Frame")
+menuFrame.AnchorPoint = Vector2.new(0, 0)
+menuFrame.Position = UDim2.new(0, 40, 0, 60)
+menuFrame.Size = UDim2.new(0, 240, 0, 180) -- tăng size để đủ chứa bar smoothness
+menuFrame.BackgroundColor3 = Color3.fromRGB(25, 29, 40)
+menuFrame.BackgroundTransparency = 0.12
+menuFrame.Visible = true
+menuFrame.Parent = screenGui
+local cornerMenu = Instance.new("UICorner", menuFrame)
+cornerMenu.CornerRadius = UDim.new(0, 12)
+
+local menuLabel = Instance.new("TextLabel")
+menuLabel.Text = "Script made by Hain"
+menuLabel.Font = Enum.Font.GothamBlack
+menuLabel.TextSize = 18
+menuLabel.TextColor3 = Color3.fromRGB(180,250,255)
+menuLabel.BackgroundTransparency = 1
+menuLabel.Size = UDim2.new(1, 0, 0, 32)
+menuLabel.Position = UDim2.new(0, 0, 0, 0)
+menuLabel.TextXAlignment = Enum.TextXAlignment.Center
+menuLabel.Parent = menuFrame
+
+local yStart = 40
+local buttonHeight = 32
+local spacing = 10
+
+-- Từng chức năng toggle
+local espEnabled = true
+local aimLockEnabled = false
+local teamCheckEnabled = true
+
+-- ESP Toggle
+local espToggle = Instance.new("TextButton")
+espToggle.Size = UDim2.new(0,180, 0, buttonHeight)
+espToggle.Position = UDim2.new(0, 30, 0, yStart)
+espToggle.BackgroundColor3 = Color3.fromRGB(55,144,110)
+espToggle.AutoButtonColor = true
+espToggle.Font = Enum.Font.GothamBold
+espToggle.TextSize = 16
+espToggle.TextColor3 = Color3.fromRGB(255,255,255)
+espToggle.Text = "ESP: ON"
+espToggle.Parent = menuFrame
+local espCorner = Instance.new("UICorner", espToggle) espCorner.CornerRadius = UDim.new(0,7)
+
+-- Aimlock Toggle
+local aimlockToggle = Instance.new("TextButton")
+aimlockToggle.Size = UDim2.new(0,180, 0, buttonHeight)
+aimlockToggle.Position = UDim2.new(0, 30, 0, yStart+buttonHeight+spacing)
+aimlockToggle.BackgroundColor3 = Color3.fromRGB(137,61,200)
+aimlockToggle.AutoButtonColor = true
+aimlockToggle.Font = Enum.Font.GothamBold
+aimlockToggle.TextSize = 16
+aimlockToggle.TextColor3 = Color3.fromRGB(255,255,255)
+aimlockToggle.Text = "Aimlock: OFF"
+aimlockToggle.Parent = menuFrame
+local aimlockCorner = Instance.new("UICorner", aimlockToggle) aimlockCorner.CornerRadius = UDim.new(0,7)
+
+-- TeamCheck Toggle
+local teamcheckToggle = Instance.new("TextButton")
+teamcheckToggle.Size = UDim2.new(0,180, 0, buttonHeight)
+teamcheckToggle.Position = UDim2.new(0, 30, 0, yStart+2*(buttonHeight+spacing))
+teamcheckToggle.BackgroundColor3 = Color3.fromRGB(35, 110, 220)
+teamcheckToggle.AutoButtonColor = true
+teamcheckToggle.Font = Enum.Font.GothamBold
+teamcheckToggle.TextSize = 16
+teamcheckToggle.TextColor3 = Color3.fromRGB(255,255,255)
+teamcheckToggle.Text = "TeamCheck: ON"
+teamcheckToggle.Parent = menuFrame
+local teamcheckCorner = Instance.new("UICorner", teamcheckToggle) teamcheckCorner.CornerRadius = UDim.new(0,7)
+
+-- Aimlock Smoothness Bar
+local smoothnessLabel = Instance.new("TextLabel")
+smoothnessLabel.Size = UDim2.new(0,120,0,18)
+smoothnessLabel.Position = UDim2.new(0, 30, 0, yStart + 3*(buttonHeight + spacing) + 6)
+smoothnessLabel.BackgroundTransparency = 1
+smoothnessLabel.TextXAlignment = Enum.TextXAlignment.Left
+smoothnessLabel.Font = Enum.Font.GothamBold
+smoothnessLabel.TextSize = 13
+smoothnessLabel.TextColor3 = Color3.fromRGB(134,200,255)
+smoothnessLabel.Text = "Độ mượt aimlock: " .. tostring(string.format("%.2f", aimlockSmoothness))
+smoothnessLabel.Parent = menuFrame
+
+local barWidth = 140
+local smoothnessBarBG = Instance.new("Frame")
+smoothnessBarBG.Size = UDim2.new(0, barWidth, 0, 7)
+smoothnessBarBG.Position = UDim2.new(0, 30, 0, yStart + 3*(buttonHeight + spacing) + 28)
+smoothnessBarBG.BackgroundColor3 = Color3.fromRGB(35, 45, 70)
+smoothnessBarBG.BorderSizePixel = 0
+smoothnessBarBG.Parent = menuFrame
+local bgCorner = Instance.new("UICorner", smoothnessBarBG)
+bgCorner.CornerRadius = UDim.new(0,3)
+
+local smoothnessBar = Instance.new("Frame")
+smoothnessBar.Size = UDim2.new((aimlockSmoothness-aimlockSmoothnessMin)/(aimlockSmoothnessMax-aimlockSmoothnessMin), 0, 1, 0)
+smoothnessBar.Position = UDim2.new(0, 0, 0, 0)
+smoothnessBar.BackgroundColor3 = Color3.fromRGB(137, 61, 200)
+smoothnessBar.BorderSizePixel = 0
+smoothnessBar.Parent = smoothnessBarBG
+local barCorner = Instance.new("UICorner", smoothnessBar)
+barCorner.CornerRadius = UDim.new(0,3)
+
+local draggingSmoothness = false
+
+local function updateSmoothnessBar()
+    smoothnessBar.Size = UDim2.new((aimlockSmoothness-aimlockSmoothnessMin)/(aimlockSmoothnessMax-aimlockSmoothnessMin), 0, 1, 0)
+    smoothnessLabel.Text = "Độ mượt aimlock: " .. tostring(string.format("%.2f", aimlockSmoothness))
+end
+
+smoothnessBarBG.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingSmoothness = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingSmoothness = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if draggingSmoothness and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local mouseX = input.Position.X
+        local barAbsPos = smoothnessBarBG.AbsolutePosition.X
+        local relX = math.clamp(mouseX - barAbsPos, 0, barWidth)
+        local percent = relX / barWidth
+        aimlockSmoothness = math.floor(((aimlockSmoothnessMin + percent * (aimlockSmoothnessMax - aimlockSmoothnessMin)) * 100))/100
+        updateSmoothnessBar()
+    end
+end)
+
+local function updateMenuBtn()
+    espToggle.BackgroundColor3 = espEnabled and Color3.fromRGB(55,144,110) or Color3.fromRGB(130, 50, 40)
+    espToggle.Text = espEnabled and "ESP: ON" or "ESP: OFF"
+    aimlockToggle.BackgroundColor3 = aimLockEnabled and Color3.fromRGB(137,61,200) or Color3.fromRGB(80, 45, 110)
+    aimlockToggle.Text = aimLockEnabled and "Aimlock: ON" or "Aimlock: OFF"
+    teamcheckToggle.BackgroundColor3 = teamCheckEnabled and Color3.fromRGB(35,110,220) or Color3.fromRGB(100,40,80)
+    teamcheckToggle.Text = teamCheckEnabled and "TeamCheck: ON" or "TeamCheck: OFF"
+end
+
+espToggle.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    updateMenuBtn()
     refreshObjects()
 end)
-updateToggleBtnGUI()
+
+aimlockToggle.MouseButton1Click:Connect(function()
+    aimLockEnabled = not aimLockEnabled
+    updateMenuBtn()
+end)
+
+teamcheckToggle.MouseButton1Click:Connect(function()
+    teamCheckEnabled = not teamCheckEnabled
+    updateMenuBtn()
+    refreshObjects()
+end)
+
+updateMenuBtn()
+updateSmoothnessBar() -- cập nhật hiển thị lúc đầu
+
+-- Toggle Menu phím Insert
+UserInputService.InputBegan:Connect(function(input, processed)
+    if not processed and input.KeyCode == MENU_KEY then
+        menuFrame.Visible = not menuFrame.Visible
+    end
+end)
 
 -- Vẽ vòng tròn FOV lên màn hình
 local DrawingCircle = Drawing and Drawing.new("Circle") or nil
@@ -80,7 +213,6 @@ if DrawingCircle then
     DrawingCircle.Visible = true
 end
 
--- Không còn cần kiểm tra FOV cho ESP, chỉ giữ lại cho Aimbot
 local function isOnDifferentTeam(target)
     if not target.Team or not LocalPlayer.Team then return true end
     return target.Team ~= LocalPlayer.Team
@@ -108,9 +240,7 @@ local function getClosestPlayerInFOV()
     return closestPlayer
 end
 
--- ESP object table, each player can have {tracer=..., box=...}
 local espObjects = {}
-
 local function clearESP()
     for _, t in pairs(espObjects) do
         if t.tracer and t.tracer.Remove then t.tracer:Remove() end
@@ -120,6 +250,7 @@ local function clearESP()
 end
 
 local function createESP(player)
+    if not espEnabled then return end -- Bật/tắt ESP
     if not player.Character then return end
     local root = player.Character:FindFirstChild("HumanoidRootPart")
     local head = player.Character:FindFirstChild("Head")
@@ -129,8 +260,7 @@ local function createESP(player)
     local color = (not teamCheckEnabled or isOnDifferentTeam(player)) and Color3.fromRGB(255,0,0) or Color3.fromRGB(60,160,255)
     espObjects[player] = {}
 
-    -- Tracer từ đáy màn hình tới root
-    if Drawing then
+    if Drawing and espEnabled then
         local tracer = Drawing.new("Line")
         tracer.Visible = true
         tracer.Thickness = 1.7
@@ -138,7 +268,6 @@ local function createESP(player)
         tracer.Transparency = 1
         espObjects[player].tracer = tracer
 
-        -- Box ESP
         local box = Drawing.new("Square")
         box.Visible = true
         box.Thickness = 1.3
@@ -153,41 +282,33 @@ local function updateESP()
     for player, obj in pairs(espObjects) do
         local t = obj.tracer
         local b = obj.box
-        if player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("Humanoid") then
+        if not espEnabled or not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") or not player.Character:FindFirstChild("Head") or not player.Character:FindFirstChild("Humanoid") then
+            if t and t.Remove then t:Remove() end
+            if b and b.Remove then b:Remove() end
+            espObjects[player] = nil
+        else
             local root = player.Character.HumanoidRootPart
             local head = player.Character.Head
             local humanoid = player.Character.Humanoid
             local color = (not teamCheckEnabled or isOnDifferentTeam(player)) and Color3.fromRGB(255,0,0) or Color3.fromRGB(60,160,255)
-            if t then
-                t.Color = color
-            end
-            if b then
-                b.Color = color
-            end
+            if t then t.Color = color end
+            if b then b.Color = color end
 
             -- Box
             local cf = root.CFrame
             local size = humanoid.HipHeight and Vector3.new(2,5,1) or Vector3.new(2,5,1)
             local yOffset = humanoid.HipHeight or 2
 
-            local min = (cf * CFrame.new(-1, -yOffset, -0.5)).Position
-            local max = (cf * CFrame.new(1, yOffset*2, 0.5)).Position
-
-            -- Calculate screen positions for box
             local function w2v(pos)
                 local screen, onScr = Camera:WorldToViewportPoint(pos)
                 return Vector2.new(screen.X, screen.Y), onScr
             end
 
             local corners = {
-                cf * Vector3.new(-1, -yOffset, -0.5),
-                cf * Vector3.new( 1, -yOffset, -0.5),
-                cf * Vector3.new(-1, yOffset*2, -0.5),
-                cf * Vector3.new( 1, yOffset*2, -0.5),
-                cf * Vector3.new(-1, -yOffset,  0.5),
-                cf * Vector3.new( 1, -yOffset,  0.5),
-                cf * Vector3.new(-1, yOffset*2,  0.5),
-                cf * Vector3.new( 1, yOffset*2,  0.5),
+                cf * Vector3.new(-1, -yOffset, -0.5), cf * Vector3.new( 1, -yOffset, -0.5),
+                cf * Vector3.new(-1, yOffset*2, -0.5), cf * Vector3.new(1, yOffset*2, -0.5),
+                cf * Vector3.new(-1, -yOffset,  0.5), cf * Vector3.new(1, -yOffset, 0.5),
+                cf * Vector3.new(-1, yOffset*2, 0.5), cf * Vector3.new(1, yOffset*2, 0.5),
             }
 
             local minX, minY = math.huge, math.huge
@@ -205,13 +326,11 @@ local function updateESP()
             end
 
             if anyVisible and t and b then
-                -- ESP và Tracer hiện toàn map không kiểm tra FOV, chỉ kiểm tra hiện trên màn hình và TeamCheck
                 if (not teamCheckEnabled) or isOnDifferentTeam(player) then
                     t.Visible = true
                     t.From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
                     local rootScreen, rootVisible = Camera:WorldToViewportPoint(root.Position)
                     t.To = Vector2.new(rootScreen.X, rootScreen.Y)
-                    -- Box
                     b.Visible = true
                     b.Position = Vector2.new(minX + (maxX-minX)/2, minY + (maxY-minY)/2)
                     b.Size = Vector2.new(math.max(2, maxX-minX), math.max(2, maxY-minY))
@@ -223,16 +342,13 @@ local function updateESP()
                 if t then t.Visible = false end
                 if b then b.Visible = false end
             end
-        else
-            if t and t.Remove then t:Remove() end
-            if b and b.Remove then b:Remove() end
-            espObjects[player] = nil
         end
     end
 end
 
 function refreshObjects()
     clearESP()
+    if not espEnabled then return end
     for _, player in pairs(Players:GetPlayers()) do
         if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Head") then
             if (not teamCheckEnabled) or isOnDifferentTeam(player) then
@@ -241,6 +357,16 @@ function refreshObjects()
         end
     end
 end
+
+-- Fix ESP biến mất khi reset bằng cách theo dõi CharacterAdded của chính LocalPlayer
+local function onLocalCharAdded()
+    wait(1)
+    refreshObjects()
+end
+if LocalPlayer.Character then
+    onLocalCharAdded()
+end
+LocalPlayer.CharacterAdded:Connect(onLocalCharAdded)
 
 Players.PlayerAdded:Connect(function(player)
     player.CharacterAdded:Connect(function()
@@ -258,11 +384,16 @@ Players.PlayerRemoving:Connect(function(player)
     end
 end)
 
-local aimLockEnabled = false
-
+-- Toggle aimlock bằng phím E hoặc toggle trong menu
 UserInputService.InputBegan:Connect(function(input, processed)
-    if not processed and input.KeyCode == TOGGLE_KEY then
+    -- Toggle aimlock nếu giữ E
+    if not processed and input.KeyCode == Enum.KeyCode.E then
         aimLockEnabled = not aimLockEnabled
+        updateMenuBtn()
+    end
+    -- Toggle menu bằng phím MENU_KEY
+    if not processed and input.KeyCode == MENU_KEY then
+        menuFrame.Visible = not menuFrame.Visible
     end
 end)
 
@@ -271,15 +402,26 @@ RunService.RenderStepped:Connect(function()
         local targetPlayer = getClosestPlayerInFOV()
         if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("Head") then
             local head = targetPlayer.Character.Head
-            Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+            -- Smooth Camera.CFrame lerp tới vị trí head với độ mượt chỉnh được
+            local currentPos = Camera.CFrame.Position
+            local currentLook = Camera.CFrame.LookVector
+            local goalLook = (head.Position - currentPos).Unit
+            local lerpedLook = currentLook:Lerp(goalLook, aimlockSmoothness)
+            local camGoal = CFrame.new(currentPos, currentPos + lerpedLook)
+            Camera.CFrame = camGoal
         end
     end
 
     if DrawingCircle then
         DrawingCircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+        DrawingCircle.Visible = espEnabled -- Ẩn khi tắt ESP
     end
 
-    updateESP()
+    if espEnabled then
+        updateESP()
+    else
+        clearESP()
+    end
 end)
 
 -- Tạo Tracer + Box cho các người chơi hiện tại khi chạy script
