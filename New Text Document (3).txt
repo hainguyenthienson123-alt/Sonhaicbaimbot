@@ -7,7 +7,10 @@ local UserInputService = game:GetService("UserInputService")
 local Camera = workspace.CurrentCamera
 local RunService = game:GetService("RunService")
 
+-- FOV Settings
 local FOV_RADIUS = 200
+local FOV_RADIUS_MIN = 50
+local FOV_RADIUS_MAX = 400
 local FOV_CIRCLE_COLOR = Color3.fromRGB(0,255,0)
 
 -- Giá trị mượt của aimlock (dùng để điều chỉnh tốc độ lock vào target)
@@ -38,7 +41,7 @@ screenGui.Parent = CoreGui
 local menuFrame = Instance.new("Frame")
 menuFrame.AnchorPoint = Vector2.new(0, 0)
 menuFrame.Position = UDim2.new(0, 40, 0, 60)
-menuFrame.Size = UDim2.new(0, 240, 0, 180) -- tăng size để đủ chứa bar smoothness
+menuFrame.Size = UDim2.new(0, 260, 0, 225) -- tăng size để đủ chứa thêm FOV bar
 menuFrame.BackgroundColor3 = Color3.fromRGB(25, 29, 40)
 menuFrame.BackgroundTransparency = 0.12
 menuFrame.Visible = true
@@ -107,7 +110,7 @@ local teamcheckCorner = Instance.new("UICorner", teamcheckToggle) teamcheckCorne
 
 -- Aimlock Smoothness Bar
 local smoothnessLabel = Instance.new("TextLabel")
-smoothnessLabel.Size = UDim2.new(0,120,0,18)
+smoothnessLabel.Size = UDim2.new(0,140,0,18)
 smoothnessLabel.Position = UDim2.new(0, 30, 0, yStart + 3*(buttonHeight + spacing) + 6)
 smoothnessLabel.BackgroundTransparency = 1
 smoothnessLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -166,6 +169,66 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
+-- FOV Radius Bar
+local fovLabel = Instance.new("TextLabel")
+fovLabel.Size = UDim2.new(0,140,0,18)
+fovLabel.Position = UDim2.new(0, 30, 0, yStart + 3*(buttonHeight + spacing) + 38)
+fovLabel.BackgroundTransparency = 1
+fovLabel.TextXAlignment = Enum.TextXAlignment.Left
+fovLabel.Font = Enum.Font.GothamBold
+fovLabel.TextSize = 13
+fovLabel.TextColor3 = Color3.fromRGB(60,255,160)
+fovLabel.Text = "Độ to vòng FOV: " .. tostring(FOV_RADIUS)
+fovLabel.Parent = menuFrame
+
+local fovBarBG = Instance.new("Frame")
+fovBarBG.Size = UDim2.new(0, barWidth, 0, 7)
+fovBarBG.Position = UDim2.new(0, 30, 0, yStart + 3*(buttonHeight + spacing) + 60)
+fovBarBG.BackgroundColor3 = Color3.fromRGB(45, 55, 90)
+fovBarBG.BorderSizePixel = 0
+fovBarBG.Parent = menuFrame
+local fovBGCorner = Instance.new("UICorner", fovBarBG)
+fovBGCorner.CornerRadius = UDim.new(0,3)
+
+local fovBar = Instance.new("Frame")
+fovBar.Size = UDim2.new((FOV_RADIUS-FOV_RADIUS_MIN)/(FOV_RADIUS_MAX-FOV_RADIUS_MIN), 0, 1, 0)
+fovBar.Position = UDim2.new(0, 0, 0, 0)
+fovBar.BackgroundColor3 = Color3.fromRGB(56, 255, 145)
+fovBar.BorderSizePixel = 0
+fovBar.Parent = fovBarBG
+local fovBarCorner = Instance.new("UICorner", fovBar)
+fovBarCorner.CornerRadius = UDim.new(0,3)
+
+local draggingFOV = false
+
+local function updateFOVBar()
+    fovBar.Size = UDim2.new((FOV_RADIUS-FOV_RADIUS_MIN)/(FOV_RADIUS_MAX-FOV_RADIUS_MIN), 0, 1, 0)
+    fovLabel.Text = "Độ to vòng FOV: " .. tostring(FOV_RADIUS)
+end
+
+fovBarBG.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingFOV = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingFOV = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if draggingFOV and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local mouseX = input.Position.X
+        local barAbsPos = fovBarBG.AbsolutePosition.X
+        local relX = math.clamp(mouseX - barAbsPos, 0, barWidth)
+        local percent = relX / barWidth
+        FOV_RADIUS = math.floor((FOV_RADIUS_MIN + percent * (FOV_RADIUS_MAX - FOV_RADIUS_MIN)) + 0.5)
+        updateFOVBar()
+    end
+end)
+
 local function updateMenuBtn()
     espToggle.BackgroundColor3 = espEnabled and Color3.fromRGB(55,144,110) or Color3.fromRGB(130, 50, 40)
     espToggle.Text = espEnabled and "ESP: ON" or "ESP: OFF"
@@ -194,6 +257,7 @@ end)
 
 updateMenuBtn()
 updateSmoothnessBar() -- cập nhật hiển thị lúc đầu
+updateFOVBar()
 
 -- Toggle Menu phím Insert
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -414,6 +478,7 @@ RunService.RenderStepped:Connect(function()
 
     if DrawingCircle then
         DrawingCircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+        DrawingCircle.Radius = FOV_RADIUS
         DrawingCircle.Visible = espEnabled -- Ẩn khi tắt ESP
     end
 
